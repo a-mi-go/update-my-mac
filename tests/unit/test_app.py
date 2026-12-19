@@ -172,14 +172,14 @@ def replaced_app(name):
 
 def test_the_apps_an_update_replaced_get_a_restart_but_not_the_ones_offered_before(monkeypatch):
     before, after = replaced_app("Chrome"), replaced_app("Gemini")
-    monkeypatch.setattr(app.running_apps, "find", lambda: [before, after])
+    monkeypatch.setattr(app.running_apps, "find", lambda versions=None: [before, after])
     offered = []
     monkeypatch.setattr(
         app.restart_apps, "ask_after_the_update",
         lambda apps, *a, **k: offered.append(apps),
     )
 
-    app._offer_to_restart_what_the_updates_replaced([before])
+    app._offer_to_restart_what_the_updates_replaced({}, [before])
 
     assert offered == [[after]]
 

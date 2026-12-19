@@ -61,6 +61,7 @@ def _run_interactive():
 
     findings = _check_the_mac(installed, decisions)
     findings.managers_behind = managers.still_behind(managers_behind, result.updated)
+    versions_before = running_apps.snapshot_versions()
 
     # Resolving issues first, so the update menu below lists what is left.
     updates = _Updates(findings.reports)
@@ -80,7 +81,7 @@ def _run_interactive():
     else:
         update_run = apply_updates.ask_what_to_update(reports)
     if resolved or update_run.ran:
-        _offer_to_restart_what_the_updates_replaced(findings.stale)
+        _offer_to_restart_what_the_updates_replaced(versions_before, findings.stale)
     failed = result.failed + update_run.failed
     return 1 if failed else _exit_code(reports, findings.managers_behind)
 
@@ -91,13 +92,14 @@ def run_updates_only_mode():
     managers_behind = _check_the_managers(installed)
     result = self_update.update_managers(managers_behind)
     _clean_up(installed)
+    versions_before = running_apps.snapshot_versions()
 
     with report.waiting_spinner("asking what is outdated"):
         reports = managers.check_what_is_outdated()
 
     update_run = apply_updates.ask_what_to_update(reports)
     if update_run.ran:
-        _offer_to_restart_what_the_updates_replaced()
+        _offer_to_restart_what_the_updates_replaced(versions_before)
     failed = result.failed + update_run.failed
     return 1 if failed else _exit_code(
         reports, managers.still_behind(managers_behind, result.updated)
@@ -370,8 +372,8 @@ def _restart_every_app(apps, step):
     return restarted
 
 
-def _offer_to_restart_what_the_updates_replaced(already_offered=()):
+def _offer_to_restart_what_the_updates_replaced(versions_before, already_offered=()):
     offered = {app.bundle for app in already_offered}
     with report.waiting_spinner("looking for running apps the updates replaced"):
-        replaced = [app for app in running_apps.find() if app.bundle not in offered]
+        replaced = [app for app in running_apps.find(versions_before) if app.bundle not in offered]
     restart_apps.ask_after_the_update(replaced)
