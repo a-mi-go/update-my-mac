@@ -53,3 +53,15 @@ def test_an_answer_that_is_not_json_means_nothing_is_known():
     use_shell(Homebrew("not json"))
 
     assert brew.versions_homebrew_would_install() == {}
+
+
+def test_the_version_homebrew_would_install_for_one_cask_comes_from_its_index():
+    use_shell(Homebrew(json.dumps({"casks": [{"token": "signal", "version": "8.36.0"}]})))
+
+    assert brew.version_homebrew_would_install("signal") == "8.36.0"
+
+
+def test_a_cask_homebrew_cannot_describe_has_no_version_to_install():
+    use_shell(Homebrew("", success=False))
+
+    assert brew.version_homebrew_would_install("signal") == ""

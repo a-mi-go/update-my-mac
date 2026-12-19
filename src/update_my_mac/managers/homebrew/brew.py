@@ -87,6 +87,16 @@ def versions_homebrew_would_install():
     }
 
 
+def version_homebrew_would_install(token):
+    """Returns the version Homebrew's own index gives for this cask, or "" when it names none."""
+    casks = describe_packages([token], _without_auto_update()).get("casks", [])
+    return next((cask["version"] for cask in casks if isinstance(cask, dict) and cask.get("version")), "")
+
+
+def _without_auto_update():
+    return dict(shell.current_environment(), HOMEBREW_NO_AUTO_UPDATE="1")
+
+
 def recorded_cask_version(token):
     """Returns the version Homebrew wrote down for a cask."""
     executable = shell.find_executable("brew")

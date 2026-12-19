@@ -1,5 +1,6 @@
 """Handing an app to Homebrew, and checking that it really took."""
 
+import json
 import plistlib
 
 from fake_run import use_shell
@@ -25,8 +26,9 @@ def bundle(tmp_path, name, version):
 class BrewShell:
     """A Homebrew that adopts, and afterwards reports what it wrote down."""
 
-    def __init__(self, recorded, exit_code=0, installed=True):
+    def __init__(self, recorded, exit_code=0, installed=True, index=""):
         self.recorded = recorded
+        self.index = index
         self.exit_code = exit_code
         self.installed = installed
         self.streamed = []
@@ -39,6 +41,8 @@ class BrewShell:
         return self.exit_code
 
     def run_command(self, args, success_exit_codes=(0,), env=None):
+        if "info" in args:
+            return CommandResult(True, self.index, "")
         return CommandResult(True, self.recorded, "")
 
 
@@ -62,6 +66,26 @@ def test_an_older_app_gets_the_recipe_version_put_over_it(tmp_path):
     use_shell(shell)
     taken, _ = adopting.take_over_with_homebrew(app, CASK)
     assert taken
+    assert shell.streamed == [["/fake/brew", "install", "--cask", "betterdisplay", "--force"]]
+
+
+def test_an_index_older_than_the_app_stops_an_update_that_would_be_a_downgrade(tmp_path):
+    app = bundle(tmp_path, "BetterDisplay", "5.0.5")
+    shell = BrewShell("", index=json.dumps({"casks": [{"token": "betterdisplay", "version": "5.0.4"}]}))
+
+    use_shell(shell)
+    taken, message = adopting.take_over_with_homebrew(app, CASK)
+    assert not taken
+    assert "betterdisplay 5.0.4" in message and "brew update" in message
+    assert shell.streamed == []
+
+
+def test_an_index_that_has_the_offered_version_goes_ahead(tmp_path):
+    app = bundle(tmp_path, "BetterDisplay", "5.0.5")
+    shell = BrewShell("", index=json.dumps({"casks": [{"token": "betterdisplay", "version": "5.0.6"}]}))
+
+    use_shell(shell)
+    assert adopting.take_over_with_homebrew(app, CASK)[0]
     assert shell.streamed == [["/fake/brew", "install", "--cask", "betterdisplay", "--force"]]
 
 

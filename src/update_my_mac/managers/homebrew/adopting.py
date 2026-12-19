@@ -9,6 +9,7 @@ Homebrew reports the app as current and nobody ever calls it outdated again.
 So the version is compared before, and checked again afterwards.
 """
 
+from dataclasses import replace
 from typing import NamedTuple
 
 from update_my_mac.checks import installed_apps, versions
@@ -122,6 +123,11 @@ def take_over_with_homebrew(app, cask, status=None):
     if can_adopt(app, cask):
         exit_code = brew.adopt_cask(cask.token, status)
     else:
+        if _homebrew_index_is_behind(app, cask):
+            return False, (
+                f"Homebrew's own index still has {cask.token} {_shown(brew.version_homebrew_would_install(cask.token))}, "
+                f"older than the {_shown(app.version)} you have. Run `brew update` and try again."
+            )
         # --adopt takes nothing but an identical app bundle.
         exit_code = brew.install_cask_over(cask.token, status)
     if exit_code != 0:
@@ -138,6 +144,14 @@ def take_over_with_homebrew(app, cask, status=None):
         )
 
     return True, f"Homebrew looks after it now, as {cask.token}."
+
+
+def _homebrew_index_is_behind(app, cask):
+    """Returns whether Homebrew would install an older version than the one offered, which was not called a downgrade."""
+    if would_downgrade(app, cask):
+        return False
+    installable = brew.version_homebrew_would_install(cask.token)
+    return bool(installable) and would_downgrade(app, replace(cask, version=installable))
 
 
 def _shown(version):
