@@ -362,3 +362,14 @@ def test_the_report_names_an_app_by_what_it_calls_itself(monkeypatch):
     names = [row.name for findings in each_group for section in sections.of(findings) for row in section.rows]
 
     assert names == ["iTerm2", "iTerm2", "iTerm2"]
+
+
+def test_a_recorded_cask_version_loses_its_build_and_hash():
+    missing = flagged.Flagged("grok-build-app", flagged.APP_MISSING, True,
+                              "3.32.4,0925c4b8226c56947c43f0b555fb98e187a7e029")
+    assert sections._row_for_homebrew_trouble(missing).version == "3.32.4"
+
+
+def test_a_lone_long_version_is_cut():
+    assert sections._shown_version("2026.1.1.70276.5") == "2026.1.1..."
+    assert sections._shown_version("1.2.3,abc") == "1.2.3"

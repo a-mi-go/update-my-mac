@@ -33,6 +33,8 @@ UPDATES = "update available"
 # A version longer than this is cut, but never to fewer parts than the second.
 LONG_VERSION = 10
 MIN_VERSION_PARTS = 2
+# A lone version has no other side to differ from, so it keeps this many parts.
+LONE_VERSION_PARTS = 3
 
 STILL_ATTACHED = "still attached, the next upgrade cannot attach it again"
 NOT_RESTARTED = "Updated but the old version is still running"
@@ -156,13 +158,27 @@ def _package_rows(packages):
     short = [_short_name(name) for name, _, _ in split]
     return [
         # A short name two packages share would hide which one is meant.
-        Row(brief if short.count(brief) == 1 else name, _shortened(versions.change_without_builds(change)))
+        Row(brief if short.count(brief) == 1 else name, _shown_change(change))
         for (name, _, change), brief in zip(split, short)
     ]
 
 
 def _short_name(name):
     return name.rsplit("/", 1)[-1] if name.count("/") >= 2 else name
+
+
+def _shown_version(version):
+    """Returns one version without its build, cut when it is still long."""
+    version = versions.without_build(version)
+    if len(version) <= LONG_VERSION:
+        return version
+    parts = version.split(".")
+    return ".".join(parts[:LONE_VERSION_PARTS]) + ("..." if len(parts) > LONE_VERSION_PARTS else "")
+
+
+def _shown_change(change):
+    """Returns "old → new" the way every table shows it: no build, long versions cut."""
+    return _shortened(versions.change_without_builds(change))
 
 
 def _shortened(change):
@@ -217,7 +233,7 @@ def _installed_twice(findings):
 
 
 def _not_restarted(findings):
-    rows = [Row(app.display_name, app.version, app.comment()) for app in findings.stale]
+    rows = [Row(app.display_name, _shown_version(app.version), app.comment()) for app in findings.stale]
     return [
         Section(WARNING, NOT_RESTARTED, "", rows)
     ]
@@ -243,13 +259,13 @@ def _row_for_homebrew_trouble(item):
     if isinstance(item, mounted_downloads.MountedImage):
         return Row(download_name(item), "", "download still attached")
     if isinstance(item, flagged.Flagged):
-        change = versions.change_without_builds(f"{item.installed} → {item.available}") \
-            if item.available else item.installed
+        change = _shown_change(f"{item.installed} → {item.available}") \
+            if item.available else _shown_version(item.installed)
         return Row(item.name, change, _what_homebrew_holds_against(item))
     if not item.false_version_recorded:
-        return Row(item.app.display_name, item.version_change(), "needs --greedy")
+        return Row(item.app.display_name, _shown_change(item.version_change()), "needs --greedy")
     own = _own_updater_note(item.updater)
-    return Row(item.app.display_name, item.version_change(),
+    return Row(item.app.display_name, _shown_change(item.version_change()),
                "version recorded wrongly" + (f" · {own}" if own else ""))
 
 
@@ -285,7 +301,7 @@ def _owned_by_someone_else(findings):
 
 def _only_worth_knowing(findings):
     deprecated = [
-        Row(item.name, item.installed, item.reason or "still works, expect no more updates")
+        Row(item.name, _shown_version(item.installed), item.reason or "still works, expect no more updates")
         for item in to_sort_out.only_worth_knowing(findings)
     ]
     return [Section(INFO, DEPRECATED, "", deprecated, part=INFO_ONLY)]
@@ -294,14 +310,14 @@ def _only_worth_knowing(findings):
 def _updates_available(app, findings):
     """Returns the installed version, and the newer one on offer for it."""
     answer = appcast.answer_for(app, findings.offered)
-    shown = versions.without_build(app.version)
+    shown = _shown_version(app.version)
     if appcast.offers_newer(app, answer):
-        return f"{shown} → {versions.without_build(answer.version)}"
+        return _shown_change(f"{app.version} → {answer.version}")
 
     cask = findings.find_cask(app) if findings.find_cask else None
     if cask and not versions.any_version_matches(app.versions_named(), cask.version):
         if versions.is_newer(cask.version, than=app.version):
-            return f"{shown} → {versions.without_build(cask.version)}"
+            return _shown_change(f"{app.version} → {cask.version}")
     return shown
 
 
