@@ -10,6 +10,8 @@ from update_my_mac.view import arrow_menu, output, prompting, report
 CANCEL = "cancel"
 UPDATE = "update"
 PACKAGES = "packages"
+CONTINUE = "continue"
+RETRY = "retry"
 
 
 @dataclass
@@ -235,8 +237,13 @@ def print_what_changed(entries):
         remaining = again.outdated_packages
         entry.left_outdated = frozenset(report.item_from_package_line(one).name for one in remaining)
         updated = max(0, len(entry.outdated) - len(remaining))
+        updated_items = [
+            item for item in map(report.item_from_package_line, entry.outdated)
+            if item.name not in entry.left_outdated
+        ]
         if not remaining:
             output.print_plain((manager.label, "green"), f": {len(entry.outdated)} updated")
+            report.print_as_list_or_grid("    ", updated_items)
             continue
 
         output.print_plain(
@@ -257,10 +264,47 @@ def run_chosen(entries):
     package_keys = [key for entry in upgraded for key in entry.keys]
     closed = close_apps.ask_before_the_update(upgraded)
     _, failed = upgrade_managers(package_keys)
-    could_not_confirm = print_what_changed(upgraded)
+    failed_keys = {key for key, _ in failed}
+    could_not_confirm = set(print_what_changed(upgraded))
+
+    # Always stops here, so the results can be read before the next question.
+    while retry := ask_to_continue_or_retry(upgraded, failed_keys | could_not_confirm):
+        retry_keys = [key for entry in retry for key in entry.keys]
+        for entry in retry:
+            # What is left is what this round has to get right.
+            entry.outdated = [
+                line for line in entry.outdated
+                if report.item_from_package_line(line).name in entry.left_outdated
+            ] or entry.outdated
+        _, again_failed = upgrade_managers(retry_keys)
+        failed_keys = (failed_keys - set(retry_keys)) | {key for key, _ in again_failed}
+        could_not_confirm = (could_not_confirm - set(retry_keys)) | set(print_what_changed(retry))
+
     _offer_the_app_store(upgraded)
     close_apps.ask_to_start_again(closed)
-    return [key for key, _ in failed] + could_not_confirm
+    return [key for key in package_keys if key in failed_keys] + [
+        key for key in package_keys if key in could_not_confirm and key not in failed_keys
+    ]
+
+
+def ask_to_continue_or_retry(entries, failed_keys, step=None):
+    """Waits for the person after the results. Returns the entries to try again, none to carry on."""
+    retryable = [
+        entry for entry in entries if entry.left_outdated or any(key in failed_keys for key in entry.keys)
+    ]
+    options = [(CONTINUE, "continue")]
+    if retryable:
+        names = ", ".join(managers.by_key(entry.keys[0]).label for entry in retryable)
+        options.append((RETRY, f"try the failed updates again ({names})"))
+
+    step = step or prompting.Step()
+    step.print_empty_line()
+    try:
+        chosen = step.choose(options, "Results above. How to go on?")
+    except prompting.Stopped:
+        # No more input is not a wish to run it all again.
+        return []
+    return retryable if chosen == RETRY else []
 
 
 def _offer_the_app_store(upgraded):

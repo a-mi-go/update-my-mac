@@ -44,6 +44,17 @@ class RecordingWalkthrough:
         return len(apps)
 
 
+REAL_PAUSE = apply_updates.ask_to_continue_or_retry
+
+
+@pytest.fixture(autouse=True)
+def pause_without_asking():
+    """The pause after the results has tests of its own; the others carry on past it."""
+    apply_updates.ask_to_continue_or_retry = lambda entries, failed, step=None: []
+    yield
+    apply_updates.ask_to_continue_or_retry = REAL_PAUSE
+
+
 def run(shell, *replies, reports=REPORTS):
     answer_with(answers(*replies))
     use_shell(shell)
@@ -562,7 +573,44 @@ def test_apps_are_closed_before_the_update_and_offered_again_after_it():
     swap(close_apps, "ask_before_the_update", lambda entries: calls.append("close") or ["Firefox"])
     swap(apply_updates, "upgrade_managers", lambda keys: calls.append("upgrade") or ([], [("brew", 1)]))
     swap(apply_updates, "print_what_changed", lambda entries: calls.append("report") or [])
+    swap(apply_updates, "ask_to_continue_or_retry", lambda entries, failed: calls.append("pause") or [])
     swap(close_apps, "ask_to_start_again", lambda apps: calls.append(("start again", apps)))
 
     assert apply_updates.run_chosen([entry]) == ["brew"]
-    assert calls == ["close", "upgrade", "report", ("start again", ["Firefox"])]
+    assert calls == ["close", "upgrade", "report", "pause", ("start again", ["Firefox"])]
+
+
+def test_a_failed_update_is_tried_again_when_the_person_asks_for_it():
+    calls = []
+    entry = apply_updates.MenuEntry(apply_updates.PACKAGES, "Homebrew", ["brew"], outdated=["git  1 → 2"])
+    swap(close_apps, "ask_before_the_update", lambda entries: [])
+    swap(apply_updates, "upgrade_managers",
+         lambda keys: calls.append(("upgrade", keys)) or ([], [("brew", 1)] if len(calls) == 1 else []))
+    swap(apply_updates, "print_what_changed", lambda entries: [])
+    asked = iter([[entry], []])
+    swap(apply_updates, "ask_to_continue_or_retry", lambda entries, failed: next(asked))
+    swap(close_apps, "ask_to_start_again", lambda apps: [])
+
+    assert apply_updates.run_chosen([entry]) == []
+    assert calls == [("upgrade", ["brew"]), ("upgrade", ["brew"])]
+
+
+def test_the_pause_after_the_results_offers_a_retry_only_when_something_failed():
+    from fake_terminal import Terminal
+
+    entry = apply_updates.MenuEntry(apply_updates.PACKAGES, "Homebrew", ["brew"])
+    terminal = Terminal("1")
+    assert REAL_PAUSE([entry], set(), terminal.step) == []
+    assert "try the failed updates again" not in terminal.text
+
+    terminal = Terminal("2")
+    assert REAL_PAUSE([entry], {"brew"}, terminal.step) == [entry]
+    assert "try the failed updates again (Homebrew)" in terminal.text
+
+
+def test_no_more_input_at_the_pause_carries_on():
+    from fake_terminal import Terminal
+
+    entry = apply_updates.MenuEntry(apply_updates.PACKAGES, "Homebrew", ["brew"])
+    terminal = Terminal(then=EOFError())
+    assert REAL_PAUSE([entry], {"brew"}, terminal.step) == []
