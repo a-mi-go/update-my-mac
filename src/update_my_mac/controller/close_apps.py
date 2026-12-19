@@ -13,6 +13,7 @@ CLOSE_CHOICES = (
     (CLOSE_THIS_ONE, "close"),
     (LEAVE_RUNNING, "leave it running"),
 )
+FRESH = object()
 START_AGAIN, LEAVE_CLOSED = "start", "leave it closed"
 START_CHOICES = (
     (START_AGAIN, "start it again"),
@@ -73,7 +74,7 @@ def _close_one(app, step):
 
 def ask_to_start_again(apps, step=None):
     """Asks whether to start each closed app again. Returns the started ones."""
-    apps = _not_running_again(apps)
+    apps = [app for app in apps if _running_instance(app) is not FRESH]
     if not apps:
         return []
 
@@ -90,28 +91,35 @@ def ask_to_start_again(apps, step=None):
             )
             if chosen == CANCEL:
                 break
-            if chosen == START_AGAIN:
-                if _is_running_again(app):
-                    # open would only bring the running instance to the front.
-                    step.inside().print_indented("It is running again already.", style="green")
-                    continue
-                opened = shell.open_application(app.bundle)
-                step.inside().print_indented(
-                    "Started." if opened else "Starting it did not work.",
-                    style="green" if opened else "red",
-                )
-                if opened:
-                    started.append(app)
+            if chosen == START_AGAIN and _start(app, step.inside()):
+                started.append(app)
     except Stopped:
         step.print_empty_line()
     return started
 
 
-def _is_running_again(app):
-    return bool(running_apps.find_named({app.bundle.name}))
+def _start(app, step):
+    running = _running_instance(app)
+    if running is FRESH:
+        step.print_indented("It is running again already, on the new version.", style="green")
+        return False
+
+    if running is not None:
+        # open would only bring the old instance to the front: quit it, then open it.
+        done, message = restart_apps.restart(running)
+        step.print_indented(message, style="green" if done else "red")
+        return done
+
+    opened = shell.open_application(app.bundle)
+    step.print_indented("Started." if opened else "Starting it did not work.", style="green" if opened else "red")
+    return opened
 
 
-def _not_running_again(apps):
-    """Drops the apps that are running again, such as an updater that relaunched them."""
-    relaunched = {app.bundle for app in running_apps.find_named({app.bundle.name for app in apps})}
-    return [app for app in apps if app.bundle not in relaunched]
+def _running_instance(app):
+    """Returns None if the app is not running, FRESH if it runs the version on disk, else the old instance."""
+    if not running_apps.find_named({app.bundle.name}):
+        return None
+    for old in running_apps.find():
+        if old.bundle == app.bundle:
+            return old
+    return FRESH

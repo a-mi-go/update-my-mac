@@ -56,6 +56,7 @@ def test_homebrew_packages_are_named_by_the_apps_their_casks_install():
 def test_nothing_running_asks_nothing():
     terminal = Terminal()
     swap(running_apps, "find_named", lambda names: [])
+    swap(running_apps, "find", lambda: [])
 
     assert close_apps.ask_before_the_update([entry(["mas"], "Todoist  9.0 → 9.1")], terminal.step) == []
     assert terminal.text == ""
@@ -110,6 +111,7 @@ def test_a_single_app_is_asked_about_without_the_question_about_all():
 def test_each_closed_app_is_offered_to_start_again():
     terminal = Terminal("1", "2")
     swap(running_apps, "find_named", lambda names: [])
+    swap(running_apps, "find", lambda: [])
     shell = use_shell(Opener())
 
     started = close_apps.ask_to_start_again(apps("Firefox", "Todoist"), terminal.step)
@@ -123,29 +125,35 @@ def test_each_closed_app_is_offered_to_start_again():
 def test_an_app_that_does_not_start_again_says_so():
     terminal = Terminal("1")
     swap(running_apps, "find_named", lambda names: [])
+    swap(running_apps, "find", lambda: [])
     use_shell(Opener(opens=False))
 
     assert close_apps.ask_to_start_again(apps("Firefox"), terminal.step) == []
     assert "Starting it did not work." in terminal.text
 
 
-def test_an_app_that_is_running_again_is_not_offered_to_start():
+def test_an_app_running_the_new_version_is_not_offered_to_start():
     terminal = Terminal()
     swap(running_apps, "find_named", lambda names: apps("Firefox"))
+    swap(running_apps, "find", lambda: [])
 
     assert close_apps.ask_to_start_again(apps("Firefox"), terminal.step) == []
     assert terminal.text == ""
 
 
-def test_an_app_that_came_back_while_asking_is_not_opened_again():
+def test_an_old_instance_that_came_back_is_quit_and_opened_again():
     terminal = Terminal("1")
-    calls = iter([[], apps("Firefox")])
-    swap(running_apps, "find_named", lambda names: next(calls))
+    swap(running_apps, "find_named", lambda names: apps("Firefox"))
+    swap(running_apps, "find", lambda: apps("Firefox"))
+    restarted = []
+    swap(restart_apps, "restart", lambda app: (restarted.append(app.file_stem) or True, "Quit and started again."))
     shell = use_shell(Opener())
 
-    assert close_apps.ask_to_start_again(apps("Firefox"), terminal.step) == []
+    started = close_apps.ask_to_start_again(apps("Firefox"), terminal.step)
+
+    assert [app.file_stem for app in started] == ["Firefox"]
+    assert restarted == ["Firefox"]
     assert shell.opened == []
-    assert "running again already" in terminal.text
 
 
 def test_nothing_closed_asks_nothing_afterwards():
