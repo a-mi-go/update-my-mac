@@ -73,6 +73,7 @@ def _close_one(app, step):
 
 def ask_to_start_again(apps, step=None):
     """Asks whether to start each closed app again. Returns the started ones."""
+    apps = _not_running_again(apps)
     if not apps:
         return []
 
@@ -100,3 +101,9 @@ def ask_to_start_again(apps, step=None):
     except Stopped:
         step.print_empty_line()
     return started
+
+
+def _not_running_again(apps):
+    """Drops the apps that are running again, such as an updater that relaunched them."""
+    relaunched = {app.bundle for app in running_apps.find_named({app.bundle.name for app in apps})}
+    return [app for app in apps if app.bundle not in relaunched]

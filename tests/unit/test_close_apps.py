@@ -109,6 +109,7 @@ def test_a_single_app_is_asked_about_without_the_question_about_all():
 
 def test_each_closed_app_is_offered_to_start_again():
     terminal = Terminal("1", "2")
+    swap(running_apps, "find_named", lambda names: [])
     shell = use_shell(Opener())
 
     started = close_apps.ask_to_start_again(apps("Firefox", "Todoist"), terminal.step)
@@ -121,10 +122,19 @@ def test_each_closed_app_is_offered_to_start_again():
 
 def test_an_app_that_does_not_start_again_says_so():
     terminal = Terminal("1")
+    swap(running_apps, "find_named", lambda names: [])
     use_shell(Opener(opens=False))
 
     assert close_apps.ask_to_start_again(apps("Firefox"), terminal.step) == []
     assert "Starting it did not work." in terminal.text
+
+
+def test_an_app_that_is_running_again_is_not_offered_to_start():
+    terminal = Terminal()
+    swap(running_apps, "find_named", lambda names: apps("Firefox"))
+
+    assert close_apps.ask_to_start_again(apps("Firefox"), terminal.step) == []
+    assert terminal.text == ""
 
 
 def test_nothing_closed_asks_nothing_afterwards():
