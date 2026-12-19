@@ -30,6 +30,9 @@ class StillRunningOld:
     # from everywhere but its own memory, so nothing can report that one.
     version: str = ""
     display_name: str = ""
+    # What the process held when the run began, when that was written down
+    # before the updates ran. Empty when nobody looked in time.
+    running_version: str = ""
 
     def __post_init__(self):
         self.display_name = self.display_name or self.file_stem
@@ -41,14 +44,33 @@ class StillRunningOld:
 
     def title(self):
         known = self.version and self.version != installed_apps.UNKNOWN_VERSION
-        return f"{self.display_name}  {self.version}" if known else self.display_name
+        if not known:
+            return self.display_name
+        if self.running_version and self.running_version != self.version:
+            return f"{self.display_name}  {self.running_version} → {self.version}"
+        return f"{self.display_name}  {self.version}"
 
     def describe(self):
         return f"{self.title()}:  {self.comment()}"
 
 
-def find():
-    """Returns running apps whose bundle was replaced after they were started."""
+def snapshot_versions():
+    """Returns {bundle: version} of the apps running now, to compare with after the updates."""
+    versions = {}
+    for _, _, bundle in _other_apps_running():
+        version = installed_apps.read_version(bundle)
+        if version and version != installed_apps.UNKNOWN_VERSION:
+            versions.setdefault(bundle, version)
+    return versions
+
+
+def find(before=None):
+    """Returns running apps whose bundle was replaced after they were started.
+
+    `before` is a snapshot_versions() taken before the updates, which says
+    which version each process is really running.
+    """
+    before = before or {}
     now = time.time()
     found = {}
     for pid, seconds, bundle in _other_apps_running():
@@ -67,6 +89,7 @@ def find():
                     installed_apps.read_display_name(
                         bundle.stem, app_updaters.read_bundle_info(bundle)
                     ),
+                    before.get(bundle, ""),
                 ),
             )
     return sorted(found.values(), key=lambda app: app.file_stem)

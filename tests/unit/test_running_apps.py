@@ -140,6 +140,25 @@ def test_the_version_waiting_on_disk_is_read(tmp_path):
     assert found[0].describe().startswith("Markdown Preview  1.7.2:")
 
 
+def test_the_version_from_before_the_update_is_shown_next_to_the_new_one(tmp_path):
+    app = bundle(tmp_path, "Markdown Preview", written_ago_seconds=60, version="1.7.2")
+
+    use_shell(PsShell([running(app, "02:00:00")]))
+    use_environment({"UPDATE_MY_MAC_APP_DIRS": str(tmp_path)})
+    found = running_apps.find({app.resolve(): "1.6.0"})
+
+    assert found[0].title() == "Markdown Preview  1.6.0 → 1.7.2"
+
+
+def test_a_snapshot_remembers_the_version_each_running_app_has(tmp_path):
+    app = bundle(tmp_path, "Markdown Preview", written_ago_seconds=7200, version="1.6.0")
+
+    use_shell(PsShell([running(app, "02:00:00")]))
+    use_environment({"UPDATE_MY_MAC_APP_DIRS": str(tmp_path)})
+
+    assert running_apps.snapshot_versions() == {app.resolve(): "1.6.0"}
+
+
 def test_an_app_that_says_nothing_about_its_version_is_still_named(tmp_path):
     app = bundle(tmp_path, "Quiet", written_ago_seconds=60)
     shell = PsShell([running(app, "02:00:00")])
