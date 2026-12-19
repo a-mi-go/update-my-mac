@@ -137,6 +137,17 @@ def test_an_app_that_is_running_again_is_not_offered_to_start():
     assert terminal.text == ""
 
 
+def test_an_app_that_came_back_while_asking_is_not_opened_again():
+    terminal = Terminal("1")
+    calls = iter([[], apps("Firefox")])
+    swap(running_apps, "find_named", lambda names: next(calls))
+    shell = use_shell(Opener())
+
+    assert close_apps.ask_to_start_again(apps("Firefox"), terminal.step) == []
+    assert shell.opened == []
+    assert "running again already" in terminal.text
+
+
 def test_nothing_closed_asks_nothing_afterwards():
     terminal = Terminal()
 

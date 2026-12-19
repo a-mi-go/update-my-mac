@@ -91,6 +91,10 @@ def ask_to_start_again(apps, step=None):
             if chosen == CANCEL:
                 break
             if chosen == START_AGAIN:
+                if _is_running_again(app):
+                    # open would only bring the running instance to the front.
+                    step.inside().print_indented("It is running again already.", style="green")
+                    continue
                 opened = shell.open_application(app.bundle)
                 step.inside().print_indented(
                     "Started." if opened else "Starting it did not work.",
@@ -101,6 +105,10 @@ def ask_to_start_again(apps, step=None):
     except Stopped:
         step.print_empty_line()
     return started
+
+
+def _is_running_again(app):
+    return bool(running_apps.find_named({app.bundle.name}))
 
 
 def _not_running_again(apps):
