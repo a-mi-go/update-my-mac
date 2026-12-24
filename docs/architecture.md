@@ -156,7 +156,20 @@ classDiagram
     +list~Outdated~ outdated
     +str error
     +list~str~ ignored
+    +Outcome outcome
     +ok() bool
+  }
+  class Outcome {
+    <<value object>>
+    +OutcomeStatus status
+    +str reason
+  }
+  class OutcomeStatus {
+    <<enumeration>>
+    SUCCESS
+    FAILED
+    IGNORED
+    SKIPPED
   }
   class Finding {
     <<abstract>>
@@ -225,6 +238,9 @@ classDiagram
   Source --> SourceCapabilities
   Source ..> SourceReport : liefert
   SourceReport o-- Outdated
+  SourceReport *-- Outcome
+  Outcome --> OutcomeStatus
+  Remedy ..> Outcome : liefert
   Inspector ..> Finding : liefert
   Finding o-- Remedy
   Remedy --> Risk
@@ -271,6 +287,8 @@ classDiagram
     +list~SourceReport~ reports
     +list~Finding~ findings
     +list~Outcome~ outcomes
+    +skipped() list~Outcome~
+    +failed() list~Outcome~
   }
 
   class SelfUpdateStage
@@ -352,7 +370,7 @@ sequenceDiagram
   UI-->>P: ja
   P->>S: upgrade_self()
   P->>S: check() je Quelle
-  S-->>P: SourceReport[]
+  S-->>P: SourceReport[] (nicht installiert: Outcome Skipped mit Grund)
   P->>I: inspect()
   I-->>P: Finding[] (+ Remedies)
   P->>UI: show_report + Menü der Befunde
@@ -363,6 +381,7 @@ sequenceDiagram
   U->>UI: wählt Quellen
   P->>S: upgrade() je gewählte Quelle
   S->>R: stream(...)
+  S-->>P: Outcome (Success / Failed / Ignored)
   P->>I: Rückfrage: veraltete Apps neu starten?
   P->>UI: summary
   P-->>CLI: ExitCode
@@ -385,7 +404,7 @@ sequenceDiagram
   Note over CLI: NoPrompter + LogPresenter statt TUI
   CLI->>P: run(ctx)
   P->>S: check() je Quelle
-  S-->>P: SourceReport[]
+  S-->>P: SourceReport[] (Skipped / Failed bleiben im Report)
   P->>I: inspect()
   I-->>P: Finding[]
   Note over P: ResolveStage und UpgradeStage sind disabled
