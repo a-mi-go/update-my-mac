@@ -20,13 +20,13 @@ Schmerzpunkte, die die Roadmap verschärft (8+ neue Manager, `--background`, Sch
 | P5 | `Findings` ist ein Sammelbeutel mit ~12 Feldern; jede neue Prüfung ändert ihn, den Report und die Probleme-Liste | Open/Closed verletzt |
 | P6 | Jeder neue Manager = neue Klasse + Parser, obwohl 80 % deklarativ sind | Roadmap-Tabelle ließe sich als Daten ausdrücken |
 
-## 2. Vorbilder
+## 2. Vorbilder (an den Quellen geprüft, Stand 2026-12-24)
 
-- **[topgrade](https://github.com/topgrade-rs/topgrade)**: ein Lauf = Liste unabhängiger *Steps*, jeder erkennt sich selbst (installiert?), meldet Ergebnis, Fehler eines Steps stoppen nicht die anderen. → `Source`-Registry.
-- **[Cosmic Python](https://www.cosmicpython.com/)** / Hexagonale Architektur (Ports & Adapters): Domäne und Use-Cases kennen nur Protokolle; TUI, Subprocess, Dateisystem sind Adapter. → `ports/` + `adapters/`.
-- **[pre-commit](https://github.com/pre-commit/pre-commit)**: Hooks als deklarative Einträge (id, entry, args) mit gemeinsamer Ausführungs-Engine. → `CliSource`-Spec.
-- **[Homebrew](https://github.com/Homebrew/brew)**: Formula/Cask als kleine DSL-Daten, die Engine ist generisch. → Manager als Daten, Sonderfälle als Code.
-- **Command-Pattern** (GoF) für Abhilfen: jede Aufgabe ist ein Objekt mit `describe()` / `apply()`.
+- **[topgrade](https://github.com/topgrade-rs/topgrade)**: `Step` ist ein fest einkompiliertes Enum ([`step.rs`](https://github.com/topgrade-rs/topgrade/blob/main/src/step.rs), ein großes `match`, kein Plugin-System). Ein [`Runner`](https://github.com/topgrade-rs/topgrade/blob/main/src/runner.rs) führt jeden Step aus und sammelt ein Ergebnis: `Success`, `Failure`, `Ignored`, `Skipped(Grund)`, `SkippedMissingSudo`. Ein nicht installiertes Tool wird über einen `SkipStep`-Fehler als *Skipped* gemeldet. Bei Fehlern fragt der Runner nach (Retry / Weiter / Beenden), mit konfigurierbarem Auto-Retry und `ignore_failure` je Step. → Übernommen: explizite Registry, Ergebnis-Typ mit Skipped/Ignored, Retry-Politik. Nicht übernommen: Detection per Exception.
+- **[Cosmic Python](https://github.com/cosmicpython/book)** (Percival/Gregory): Ports & Adapters in [Kap. 2](https://github.com/cosmicpython/book/blob/master/chapter_02_repository.asciidoc), Composition Root als `bootstrap.py` in [Kap. 13](https://github.com/cosmicpython/book/blob/master/chapter_13_dependency_injection.asciidoc). → `ports/` + `adapters/` und `bootstrap.py`.
+- **[pre-commit](https://github.com/pre-commit/pre-commit)**: Hooks sind Daten mit Pflichtfeldern `id`, `entry`, `language` und optionalen `args`, `files`, `pass_filenames` ([`clientlib.py`](https://github.com/pre-commit/pre-commit/blob/main/pre_commit/clientlib.py)); `language` wählt die generische Ausführungs-Engine. → `CliSpec` als Daten, generische Engine in `CliSource`.
+- **[Homebrew](https://github.com/Homebrew/brew)**: Casks sind eine Ruby-DSL mit `url`, `version`, `sha256`, `depends_on` ([`cask/dsl.rb`](https://github.com/Homebrew/brew/blob/HEAD/Library/Homebrew/cask/dsl.rb)), ausgeführt von einer generischen Engine. → gleiches Muster: Daten für den Normalfall, Code für Sonderfälle.
+- **Command-Pattern** (GoF, Buchwissen, nicht an einem Repo belegt) für `Remedy`.
 
 ## 3. Leitprinzipien
 
@@ -432,7 +432,8 @@ flowchart TD
 | `RunPolicy` + abschaltbare Stages | Neue Modi = Konfiguration, kein neuer Ablauf (P2) | Je Modus eigene Funktion |
 | `Finding` mit `remedies` | UI und `--background` brauchen keine Typkenntnis (P5) | `Findings`-Sammelbeutel erweitern |
 | `CliSource` deklarativ | 7 von 9 geplanten Quellen sind reine Daten (P6) | Je Quelle eine Klasse |
-| Explizite Registry-Liste | Reihenfolge ist fachlich (Manager vor Paketen), Import-Fehler sichtbar | Entry-Points / Auto-Discovery |
+| Explizite Registry-Liste (wie topgrade-`Step`-Enum) | Reihenfolge ist fachlich (Manager vor Paketen), Import-Fehler sichtbar | Entry-Points / Auto-Discovery |
+| `Outcome` = Success / Failed / Ignored / Skipped(Grund) (aus topgrade) | Nicht installierte Quelle und bewusst ignorierter Fehler sind im Report unterscheidbar | Nur bool / Exit-Code |
 | `RunContext` statt Modul-Globals | Testbar, parallele Läufe möglich (P4) | `shell.use_environment` beibehalten |
 | Python bleibt, kein Framework | Kleines CLI, rich + prompt_toolkit reichen | Textual/Typer-Rewrite: Nutzen < Aufwand |
 | Prüfen parallel, Upgrade seriell | Check ist read-only, Upgrade braucht Terminal und ggf. Passwort | Alles seriell (heute) |
@@ -458,5 +459,6 @@ flowchart TD
 ## 9. Offene Fragen
 
 - `Remedy.risk`: soll `--background` je `SAFE`-Abhilfen automatisch ausführen, oder nur melden?
+- Retry-Politik nach topgrade: Auto-Retry und `ignore_failure` je Quelle konfigurierbar?
 - Parallelität der Checks: `ThreadPoolExecutor` reicht, oder soll `asyncio` rein?
 - Soll der Zustand (Entscheidungen, letzter Lauf) in einer Datei (`state.json`) oder getrennt liegen?
